@@ -1,0 +1,14 @@
+[project]
+name = "creator-ops-agent"
+version = "0.1.0"
+description = "autonomous creator operations agent for roblox open cloud"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+]
