@@ -168,17 +168,56 @@ these aren't missing APIs — they're bugs in the MCP server's tool implementati
 
 ### config endpoints reject 'default' repository name
 
-- **hit by:** health audit
-- **impact:** `roblox_get_config`, `roblox_get_config_draft`, `roblox_list_config_revisions` all fail with repository="default"
+- **hit by:** health audit, monetization setup, seed
+- **impact:** `roblox_get_config`, `roblox_get_config_draft`, `roblox_list_config_revisions`, `roblox_update_config_draft`, `roblox_publish_config` all fail with repository="default"
 - **error:** `"The value 'default' is not valid"`
-- **severity:** medium — blocks all config inspection. need to discover valid repository name format.
+- **root cause:** the `{repo}` path segment is a Roblox-side closed enum. only `InExperienceConfig` and `DataStoresConfig` are accepted (found by probing — not documented anywhere public).
+- **fix:** MCP server now enforces the enum in `repositorySchema` (config.ts). agent updated to use `"InExperienceConfig"`.
+- **severity:** medium — was blocking config inspection entirely. resolved.
+
+### config publish returns 500 even with valid draft (Roblox bug)
+
+- **hit by:** monetization setup (live mode), seed
+- **impact:** `POST .../repositories/{repo}/publish` returns 500 with empty body, even after a valid draft has been written via PATCH. the draft persists and can be inspected via get/revisions, but cannot be promoted to the published config.
+- **workaround:** treat publish failure as "draft saved, live unchanged" and surface as an info finding rather than an error. agent's monetization-setup catches MCPToolError from publish and records `config_publish_gap`.
+- **severity:** high for live-publish workflows. downgraded to medium because draft writes still work — game servers that read the draft via get_config_draft (vs. published) can still pick up the changes.
+- **filed for Roblox:** this is squarely in Roblox's court — the server is sending a valid body to the documented URL on a healthy universe.
+
+### config update_config_draft body used wrong field name
+
+- **hit by:** monetization setup (live mode), seed
+- **impact:** MCP server was sending `{data: {...}}` in the PATCH body. Roblox API silently accepts it (200 OK) but stores nothing. GET draft afterward shows empty `entries: {}`.
+- **root cause:** the API expects `{entries: {key: value}}` at the top level; each value gets auto-wrapped server-side as `{value: X, description: null}`.
+- **fix:** MCP server config.ts now sends `{entries: params.data}` for both update and replace operations.
+- **severity:** critical — every config write was a silent no-op. resolved.
+
+### create_developer_product / create_game_pass used wrong multipart shape
+
+- **hit by:** monetization setup (live mode), seed
+- **impact:** server wrapped fields inside a `DeveloperProduct`/`GamePass` JSON blob part; API rejected with `"The Name field is required"` because it reads form fields directly from the multipart body, not from a wrapper JSON part.
+- **fix:** MCP server now appends `Name`, `Description`, `PriceInRobux` (and `IsForSale`/`Price` for passes) as individual form fields.
+- **severity:** critical — blocked all product/pass creation. resolved.
 
 ### badge quota rejects response_format parameter
 
 - **hit by:** health audit, monetization setup
-- **impact:** `roblox_get_universe_badge_quota` doesn't accept the `response_format` parameter that `call_tool_json()` injects
-- **error:** `"Unrecognized key(s) in object: 'response_format'"`
-- **severity:** low — the tool works, but returns raw text instead of parsed JSON
+- **impact:** `roblox_get_universe_badge_quota` didn't accept the `response_format` parameter that `call_tool_json()` injects.
+- **fix:** schema now includes `response_format`; response gets wrapped in an object so it satisfies MCP structuredContent validation (quota API returns a bare number).
+- **severity:** low — resolved.
+
+### developer product/game pass list returned `name` where server expected `displayName`
+
+- **hit by:** all workflows
+- **impact:** list endpoints' JSON returned `name` field; MCP markdown formatter and agent dedup logic both read `displayName` → saw empty strings → rendered "undefined" and allowed duplicate creation.
+- **fix:** MCP server formatters and agent dedup lookups now read `name ?? displayName`. MCP list_data_stores also normalizes `id` → `name` for backward compat with agents that read `name`.
+- **severity:** high — resolved.
+
+### list_data_store_entries returns `entries` but agent read `keys`
+
+- **hit by:** health audit, datastore maintenance
+- **impact:** `paginate_all("roblox_list_data_store_entries", ..., "keys")` always got empty list; every data store read was reported as empty even when stores had entries.
+- **fix:** agent workflows pass `"entries"` as the items_key.
+- **severity:** high — resolved.
 
 ---
 

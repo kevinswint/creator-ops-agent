@@ -59,21 +59,29 @@ class HealthAuditWorkflow(BaseWorkflow):
 
         # 3. developer products
         self.logger.log_event("checking developer products")
-        products = await self.paginate_all(
-            "roblox_list_developer_products",
-            {"universe_id": self.universe_id},
-            "products",
-        )
-        findings.extend(self._check_products(products))
+        products = []
+        try:
+            products = await self.paginate_all(
+                "roblox_list_developer_products",
+                {"universe_id": self.universe_id},
+                "products",
+            )
+            findings.extend(self._check_products(products))
+        except MCPToolError as e:
+            findings.append(Finding("warning", "scope_missing", f"could not list developer products: {e}", "DevProducts"))
 
         # 4. game passes
         self.logger.log_event("checking game passes")
-        passes = await self.paginate_all(
-            "roblox_list_game_passes",
-            {"universe_id": self.universe_id},
-            "gamePasses",
-        )
-        findings.extend(self._check_game_passes(passes))
+        passes = []
+        try:
+            passes = await self.paginate_all(
+                "roblox_list_game_passes",
+                {"universe_id": self.universe_id},
+                "gamePasses",
+            )
+            findings.extend(self._check_game_passes(passes))
+        except MCPToolError as e:
+            findings.append(Finding("warning", "scope_missing", f"could not list game passes: {e}", "GamePasses"))
 
         # 5. standard data stores
         self.logger.log_event("checking standard data stores")
@@ -265,7 +273,7 @@ class HealthAuditWorkflow(BaseWorkflow):
                 entries = await self.paginate_all(
                     "roblox_list_data_store_entries",
                     {"universe_id": self.universe_id, "data_store_name": store_name},
-                    "keys",
+                    "entries",
                     max_pages=5,
                 )
             except MCPToolError:
@@ -374,7 +382,7 @@ class HealthAuditWorkflow(BaseWorkflow):
             return findings
 
         try:
-            config = await self.call("roblox_get_config", universe_id=self.universe_id, repository="default")
+            config = await self.call("roblox_get_config", universe_id=self.universe_id, repository="InExperienceConfig")
             if not config or config == {}:
                 findings.append(Finding("warning", "empty_config", "published config is empty"))
         except MCPToolError:
@@ -382,7 +390,7 @@ class HealthAuditWorkflow(BaseWorkflow):
 
         # check for unpublished draft
         try:
-            draft = await self.call("roblox_get_config_draft", universe_id=self.universe_id, repository="default")
+            draft = await self.call("roblox_get_config_draft", universe_id=self.universe_id, repository="InExperienceConfig")
             if draft and draft != {}:
                 findings.append(Finding("info", "unpublished_draft", "config has unpublished draft changes"))
         except MCPToolError:
@@ -391,7 +399,7 @@ class HealthAuditWorkflow(BaseWorkflow):
         # check revision history
         if self.client.has_tool("roblox_list_config_revisions"):
             try:
-                revisions = await self.call("roblox_list_config_revisions", universe_id=self.universe_id, repository="default")
+                revisions = await self.call("roblox_list_config_revisions", universe_id=self.universe_id, repository="InExperienceConfig")
                 rev_list = revisions.get("revisions", [])
                 if len(rev_list) <= 1:
                     findings.append(Finding("info", "config_history", "config has never been updated (only 1 revision)"))

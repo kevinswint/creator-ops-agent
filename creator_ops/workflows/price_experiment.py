@@ -135,7 +135,7 @@ class PriceExperimentWorkflow(BaseWorkflow):
 
         # pick the first product as target
         target = products[0]
-        target_name = target.get("displayName", "Unknown")
+        target_name = target.get("name") or target.get("displayName", "Unknown")
         original_price = target.get("priceInRobux", 100)
         target_id = target.get("path", "").split("/")[-1] if target.get("path") else target.get("developerProductId", "")
 

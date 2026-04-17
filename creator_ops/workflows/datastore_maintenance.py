@@ -142,7 +142,7 @@ class DataStoreMaintenanceWorkflow(BaseWorkflow):
                 entries = await self.paginate_all(
                     "roblox_list_data_store_entries",
                     {"universe_id": self.universe_id, "data_store_name": store_name},
-                    "keys",
+                    "entries",
                     max_pages=min(MAX_ENTRIES_PER_STORE // 20, 10),
                 )
             except MCPToolError:

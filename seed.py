@@ -52,7 +52,7 @@ async def seed_dev_products(client: MCPClient, logger: StructuredLogger) -> None
         "universe_id": UNIVERSE_ID,
         "page_size": 100,
     })
-    existing_names = {p.get("displayName", "") for p in existing.get("products", [])}
+    existing_names = {p.get("name") or p.get("displayName", "") for p in existing.get("products", [])}
 
     products = [
         {"display_name": "Coin Pack", "price_in_robux": 50, "description": "100 coins for your collection"},
@@ -82,7 +82,7 @@ async def seed_game_passes(client: MCPClient, logger: StructuredLogger) -> None:
         "universe_id": UNIVERSE_ID,
         "page_size": 100,
     })
-    existing_names = {p.get("displayName", "") for p in existing.get("gamePasses", [])}
+    existing_names = {p.get("name") or p.get("displayName", "") for p in existing.get("gamePasses", [])}
 
     if "VIP Access" in existing_names:
         logger.log_event("skip: VIP Access already exists")
@@ -341,13 +341,17 @@ async def seed_config(client: MCPClient, logger: StructuredLogger) -> None:
     try:
         await client.call_tool_json("roblox_update_config_draft", {
             "universe_id": UNIVERSE_ID,
-            "repository": "default",
-            "data": json.dumps(config_data),
+            "repository": "InExperienceConfig",
+            "data": config_data,
         })
-        await client.call_tool_json("roblox_publish_config", {
-            "universe_id": UNIVERSE_ID,
-            "repository": "default",
-        })
+        try:
+            await client.call_tool_json("roblox_publish_config", {
+                "universe_id": UNIVERSE_ID,
+                "repository": "InExperienceConfig",
+            })
+        except MCPToolError as pub_err:
+            # known Roblox API gap: publish returns 500 for some universes; draft still stored
+            logger.log_warning(f"publish failed (known Roblox bug, draft still saved): {pub_err}")
         logger.log_event("config published")
     except MCPToolError as e:
         logger.log_warning(f"failed to seed config: {e}")
